@@ -15,7 +15,7 @@ func main() {
 	}
 
 	name := certutil.DefaultName
-	name.CommonName = "MiniVault CA"
+	name.CommonName = "Dummy CA" // "MiniVault CA"
 	ca, caPrivKey, err := certutil.CreateCA(time.Hour*24*365*10, name, certutil.DefaultKeyType)
 	if err != nil {
 		panic(err)
