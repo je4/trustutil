@@ -6,7 +6,7 @@ import (
 	"context"
 	"crypto/tls"
 	"emperror.dev/errors"
-	"github.com/je4/trustutil/v2/pkg/tlsutil"
+	"github.com/je4/trustutil/v3/pkg/tlsutil"
 	"github.com/je4/utils/v2/pkg/zLogger"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"

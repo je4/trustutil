@@ -2,7 +2,7 @@ package main
 
 import (
 	"fmt"
-	"github.com/je4/trustutil/v2/pkg/certutil"
+	"github.com/je4/trustutil/v3/pkg/certutil"
 	"log"
 	"os"
 	"time"

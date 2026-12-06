@@ -4,7 +4,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"emperror.dev/errors"
-	"github.com/je4/trustutil/v2/pkg/certutil"
+	"github.com/je4/trustutil/v3/pkg/certutil"
 	"slices"
 	"time"
 )

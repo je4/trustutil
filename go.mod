@@ -1,4 +1,4 @@
-module github.com/je4/trustutil/v2
+module github.com/je4/trustutil/v3
 
 go 1.27
 
