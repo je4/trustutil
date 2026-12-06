@@ -1,3 +1,5 @@
+// Package grpchelper provides high-level helpers for building secure gRPC servers
+// with mutual TLS and URI-based method authorization interceptors.
 package grpchelper
 
 import (
@@ -11,6 +13,9 @@ import (
 	"net"
 )
 
+// NewServer initializes a new secure gRPC Server listening on addr with the provided tlsConfig,
+// authorized domain list for the URI interceptor, and custom gRPC server options.
+// If tlsConfig is nil, a default development server TLS configuration is automatically provisioned.
 func NewServer(addr string, tlsConfig *tls.Config, domains []string, logger zLogger.ZLogger, opts ...grpc.ServerOption) (*Server, error) {
 	listenConfig := &net.ListenConfig{
 		Control:   nil,
@@ -41,18 +46,20 @@ func NewServer(addr string, tlsConfig *tls.Config, domains []string, logger zLog
 	return server, nil
 }
 
+// Server wraps a *grpc.Server along with its underlying net.Listener and structured logger.
 type Server struct {
 	*grpc.Server
 	listener net.Listener
 	logger   zLogger.ZLogger
 }
 
+// GetAddr returns the string representation of the network listener's address.
 func (s *Server) GetAddr() string {
 	return s.listener.Addr().String()
 }
 
+// Startup runs the gRPC server in a separate background goroutine.
 func (s *Server) Startup() {
-
 	go func() {
 		s.logger.Info().Msgf("starting server at %s", s.listener.Addr().String())
 		if err := s.Server.Serve(s.listener); err != nil {
@@ -63,6 +70,7 @@ func (s *Server) Startup() {
 	}()
 }
 
+// Shutdown gracefully stops the gRPC server and closes the underlying network listener.
 func (s *Server) Shutdown() error {
 	s.Server.GracefulStop()
 	return errors.Wrap(s.listener.Close(), "cannot close listener")

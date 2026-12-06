@@ -9,17 +9,15 @@ import (
 	"time"
 )
 
+// CreateServerTLSConfig builds a *tls.Config for server endpoints.
+// If mutual is true, client certificate authentication (tls.RequireAndVerifyClientCert) is enforced against caCertPool.
+// If uris are specified, peer certificates must contain all listed URI SANs in their certificate chains.
 func CreateServerTLSConfig(cert tls.Certificate, mutual bool, uris []string, caCertPool *x509.CertPool, tlsMinVersion, tlsMaxVersion uint16) (*tls.Config, error) {
 	tlsConfig := &tls.Config{
 		Certificates: []tls.Certificate{cert},
 		MinVersion:   tlsMinVersion,
 		MaxVersion:   tlsMaxVersion,
 		ClientCAs:    caCertPool,
-		/*
-			GetCertificate: func(info *tls.ClientHelloInfo) (*tls.Certificate, error) {
-				return &cert, nil
-			},
-		*/
 	}
 	if !mutual && len(uris) > 0 {
 		return nil, errors.New("uris is only allowed with mutual tls")
@@ -44,22 +42,6 @@ func CreateServerTLSConfig(cert tls.Certificate, mutual bool, uris []string, caC
 						return errors.Errorf("no match for uri %s", u)
 					}
 				}
-				/*
-					result, err := certinfo.CertificateText(c)
-					if err != nil {
-						return errors.Wrap(err, "cannot get certificate text")
-					}
-					log.Println("cert [0][0]")
-					log.Println(result)
-					if len(verifiedChains[0]) > 1 {
-						result, err := certinfo.CertificateText(verifiedChains[0][1])
-						if err != nil {
-							return errors.Wrap(err, "cannot get certificate text")
-						}
-						log.Println("cert [0][1]")
-						log.Println(result)
-					}
-				*/
 				return nil
 			}
 		}
@@ -67,6 +49,8 @@ func CreateServerTLSConfig(cert tls.Certificate, mutual bool, uris []string, caC
 	return tlsConfig, nil
 }
 
+// CreateClientMTLSConfig creates a *tls.Config configured for mutual TLS client connections,
+// presenting clientCert and verifying server certificates against caCertPool.
 func CreateClientMTLSConfig(clientCert tls.Certificate, caCertPool *x509.CertPool, tlsMinVersion, tlsMaxVersion uint16) (*tls.Config, error) {
 	clientTLSConf := &tls.Config{
 		Certificates: []tls.Certificate{clientCert},
@@ -78,25 +62,20 @@ func CreateClientMTLSConfig(clientCert tls.Certificate, caCertPool *x509.CertPoo
 	return clientTLSConf, nil
 }
 
+// CreateDefaultServerTLSConfig creates a ready-to-use development server TLS configuration
+// using embedded default CA certificates and auto-generated ephemeral server certificates.
 func CreateDefaultServerTLSConfig(commonName string, useSystemCertPool bool) (*tls.Config, error) {
 	defaultCA, defaultCAPrivKey, err := certutil.CertificateKeyFromPEM(certutil.DefaultCACrt, certutil.DefaultCAKey, nil)
 	if err != nil {
 		return nil, errors.Wrap(err, "cannot decode default ca certificate")
 	}
-	name := certutil.DefaultName
-	name.CommonName = commonName
-	certPEM, certPrivKeyPEM, err := certutil.CreateCertificate(
-		false,
-		true,
-		time.Hour*24,
+	req := certutil.DefaultCertificateRequest(commonName)
+	req.Duration = time.Hour * 24
+	certPEM, certPrivKeyPEM, err := certutil.CreateCertificateWithRequest(
 		defaultCA,
 		defaultCAPrivKey,
-		certutil.DefaultIPAddresses,
-		certutil.DefaultDNSNames,
-		nil,
-		nil,
-		name,
-		certutil.DefaultKeyType)
+		req,
+	)
 	if err != nil {
 		return nil, errors.Wrap(err, "cannot create server certificate")
 	}

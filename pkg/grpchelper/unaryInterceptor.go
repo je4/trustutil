@@ -15,6 +15,8 @@ import (
 	"time"
 )
 
+// NewInterceptor creates a unary gRPC server interceptor that authorizes client requests
+// based on URI SANs present in the client's mutual TLS certificate.
 func NewInterceptor(domains []string, logger zLogger.ZLogger) *Interceptor {
 	if len(domains) == 0 {
 		domains = []string{""}
@@ -22,6 +24,7 @@ func NewInterceptor(domains []string, logger zLogger.ZLogger) *Interceptor {
 	return &Interceptor{domains: domains, logger: logger}
 }
 
+// Interceptor enforces URI-based peer authorization and extracts authority domains for gRPC methods.
 type Interceptor struct {
 	logger  zLogger.ZLogger
 	domains []string
@@ -30,6 +33,8 @@ type Interceptor struct {
 var methodRegexp = regexp.MustCompile(`^/([^/]+)/([^/]+)$`)
 var domainRegexp = regexp.MustCompile(`^([a-zA-Z0-9-]+)\.([a-zA-Z0-9-]+)\.([a-zA-Z0-9-]+)`)
 
+// ServerInterceptor validates the client's TLS certificate URIs against the target package/service,
+// extracts the domain name from the `:authority` header into metadata, and logs request execution duration.
 func (i *Interceptor) ServerInterceptor(ctx context.Context,
 	req interface{},
 	info *grpc.UnaryServerInfo,

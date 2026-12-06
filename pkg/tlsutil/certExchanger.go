@@ -1,3 +1,4 @@
+// Package tlsutil provides helpers for TLS/mTLS configuration and runtime dynamic certificate hot-reloading.
 package tlsutil
 
 import (
@@ -9,6 +10,8 @@ import (
 	"sync"
 )
 
+// UpgradeTLSConfigServerExchanger sets up dynamic certificate hot-reloading on a server tls.Config.
+// It replaces static tlsConfig.Certificates with a dynamic GetCertificate callback receiving new certificates from certChannel.
 func UpgradeTLSConfigServerExchanger(tlsConfig *tls.Config, certChannel chan *tls.Certificate, logger zLogger.ZLogger) error {
 	if len(tlsConfig.Certificates) != 1 {
 		return errors.New("exactly one certificate is required in tlsConfig.Certificates")
@@ -18,6 +21,8 @@ func UpgradeTLSConfigServerExchanger(tlsConfig *tls.Config, certChannel chan *tl
 	return nil
 }
 
+// UpgradeTLSConfigClientExchanger sets up dynamic certificate hot-reloading on a client tls.Config.
+// It replaces static tlsConfig.Certificates with a dynamic GetClientCertificate callback receiving new certificates from certChannel.
 func UpgradeTLSConfigClientExchanger(tlsConfig *tls.Config, certChannel chan *tls.Certificate, logger zLogger.ZLogger) error {
 	if len(tlsConfig.Certificates) != 1 {
 		return errors.New("exactly one certificate is required in tlsConfig.Certificates")
@@ -27,6 +32,7 @@ func UpgradeTLSConfigClientExchanger(tlsConfig *tls.Config, certChannel chan *tl
 	return nil
 }
 
+// NewCertExchanger creates and starts a thread-safe certificate exchanger listening on certChannel.
 func NewCertExchanger(cert *tls.Certificate, certChannel chan *tls.Certificate, logger zLogger.ZLogger) *certExchanger {
 	xChanger := &certExchanger{cert: cert, logger: logger}
 	go func() {
@@ -35,6 +41,7 @@ func NewCertExchanger(cert *tls.Certificate, certChannel chan *tls.Certificate, 
 	return xChanger
 }
 
+// certExchanger holds the currently active certificate and updates it whenever a new certificate arrives on the channel.
 type certExchanger struct {
 	m      sync.RWMutex
 	cert   *tls.Certificate
@@ -47,12 +54,14 @@ func (c *certExchanger) getCertificate() *tls.Certificate {
 	return c.cert
 }
 
+// GetCertificateFunc returns a callback suitable for tls.Config.GetCertificate.
 func (c *certExchanger) GetCertificateFunc() func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	return func(clientHello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		return c.getCertificate(), nil
 	}
 }
 
+// GetClientCertificateFunc returns a callback suitable for tls.Config.GetClientCertificate.
 func (c *certExchanger) GetClientCertificateFunc() func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
 	return func(requestInfo *tls.CertificateRequestInfo) (*tls.Certificate, error) {
 		return c.getCertificate(), nil

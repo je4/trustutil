@@ -1,3 +1,4 @@
+// Package config provides configuration models and decoders for certificates and TLS settings.
 package config
 
 import (
@@ -10,11 +11,16 @@ import (
 	"strings"
 )
 
+// Certificate wraps an *x509.Certificate and its corresponding private key.
+// It supports deserialization from raw PEM strings or file paths in YAML/text configuration files.
 type Certificate struct {
 	*x509.Certificate
+	// Key contains the parsed private key (ECDSA, Ed25519, or ML-DSA) if present in the PEM block.
 	Key any
 }
 
+// UnmarshalText decodes a Certificate from text input.
+// The text can be an environment variable reference, a direct PEM string, or a file path containing PEM data.
 func (cp *Certificate) UnmarshalText(text []byte) error {
 	var pe config.EnvString
 	if err := pe.UnmarshalText(text); err != nil {
@@ -51,17 +57,14 @@ func (cp *Certificate) UnmarshalText(text []byte) error {
 		case "PRIVATE KEY":
 			var key any
 			var err error
-			key, err = x509.ParsePKCS1PrivateKey(block.Bytes)
+			key, err = x509.ParseECPrivateKey(block.Bytes)
 			if err != nil {
 				key, err = x509.ParsePKCS8PrivateKey(block.Bytes)
 				if err != nil {
-					key, err = x509.ParseECPrivateKey(block.Bytes)
-					if err != nil {
-						return errors.Wrap(err, "cannot parse private key")
-					}
+					return errors.Wrap(err, "cannot parse private key")
 				}
-				newCert.Key = key
 			}
+			newCert.Key = key
 		}
 	}
 	if newCert.Certificate != nil {
@@ -71,16 +74,19 @@ func (cp *Certificate) UnmarshalText(text []byte) error {
 	return errors.New("no certificate found")
 }
 
+// MarshalText returns the subject string representation of the certificate.
 func (cp *Certificate) MarshalText() ([]byte, error) {
 	return []byte(cp.Certificate.Subject.String()), nil
 }
 
+// UnmarshalYAML implements custom YAML unmarshaling for Certificate.
 func (cp *Certificate) UnmarshalYAML(value *yaml.Node) error {
 	var text string
 	value.Decode(&text)
 	return cp.UnmarshalText([]byte(text))
 }
 
+// MarshalYAML implements custom YAML marshaling for Certificate.
 func (cp *Certificate) MarshalYAML() (interface{}, error) {
 	return cp.Certificate.Subject.String(), nil
 }

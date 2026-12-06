@@ -14,9 +14,11 @@ func main() {
 		log.Panicf("CA_KEY_PASS not set")
 	}
 
-	name := certutil.DefaultName
-	name.CommonName = "Dummy CA" // "MiniVault CA"
-	ca, caPrivKey, err := certutil.CreateCA(time.Hour*24*365*10, name, certutil.DefaultKeyType)
+	ca, caPrivKey, err := certutil.CreateCAWithRequest(certutil.CARequest{
+		Subject:  certutil.DefaultSubject("Dummy CA"),
+		KeyType:  certutil.DefaultKeyType,
+		Duration: time.Hour * 24 * 365 * 10,
+	})
 	if err != nil {
 		panic(err)
 	}
@@ -27,9 +29,11 @@ func main() {
 	os.WriteFile("ca.crt", ca, 0644)
 	os.WriteFile("ca.key", encCAPrivKey, 0644)
 	for i := range 3 {
-		name := certutil.DefaultName
-		name.CommonName = fmt.Sprintf("Dummy CA #%d", i)
-		ca, key, err := certutil.CreateCA(time.Hour*24*365*10, name, certutil.DefaultKeyType)
+		ca, key, err := certutil.CreateCAWithRequest(certutil.CARequest{
+			Subject:  certutil.DefaultSubject(fmt.Sprintf("Dummy CA #%d", i)),
+			KeyType:  certutil.DefaultKeyType,
+			Duration: time.Hour * 24 * 365 * 10,
+		})
 		if err != nil {
 			panic(err)
 		}

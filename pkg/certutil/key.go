@@ -5,64 +5,69 @@ import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
-	"crypto/rsa"
 	"crypto/x509"
 	"emperror.dev/errors"
 	"encoding/pem"
 	"go.step.sm/crypto/pemutil"
-	"log"
 )
 
+// KeyType represents the algorithm and parameters used for asymmetric key generation.
 type KeyType string
 
 const (
-	ED25519   KeyType = "ed25519"
-	RSA2048   KeyType = "rsa2048"
-	RSA3072   KeyType = "rsa3072"
-	RSA4096   KeyType = "rsa4096"
+	// ED25519 specifies an Ed25519 public/private key pair (RFC 8032).
+	ED25519 KeyType = "ed25519"
+	// ECDSAP224 specifies an ECDSA key pair using curve P-224.
 	ECDSAP224 KeyType = "ecdsaP224"
+	// ECDSAP256 specifies an ECDSA key pair using curve P-256 (secp256r1).
 	ECDSAP256 KeyType = "ecdsaP256"
+	// ECDSAP384 specifies an ECDSA key pair using curve P-384 (secp384r1).
 	ECDSAP384 KeyType = "ecdsaP384"
+	// ECDSAP521 specifies an ECDSA key pair using curve P-521 (secp521r1).
 	ECDSAP521 KeyType = "ecdsaP521"
+	// MLDSA44 specifies a post-quantum ML-DSA-44 key pair (NIST FIPS 204, Security Category 2).
+	MLDSA44 KeyType = "mldsa44"
+	// MLDSA65 specifies a post-quantum ML-DSA-65 key pair (NIST FIPS 204, Security Category 3).
+	MLDSA65 KeyType = "mldsa65"
+	// MLDSA87 specifies a post-quantum ML-DSA-87 key pair (NIST FIPS 204, Security Category 5).
+	MLDSA87 KeyType = "mldsa87"
 )
 
+// publicKey extracts the public key from a supported private key instance (*ecdsa.PrivateKey, ed25519.PrivateKey, *mldsa.PrivateKey).
 func publicKey(priv any) any {
 	switch k := priv.(type) {
-	case *rsa.PrivateKey:
-		return &k.PublicKey
 	case *ecdsa.PrivateKey:
 		return &k.PublicKey
 	case ed25519.PrivateKey:
 		return k.Public().(ed25519.PublicKey)
+	case *mldsa.PrivateKey:
+		return k.PublicKey()
 	default:
 		return nil
 	}
 }
 
+// PEMKeyType returns the traditional PEM block type header for a given private key.
 func PEMKeyType(priv any) string {
 	switch priv.(type) {
-	case *rsa.PrivateKey:
-		return "RSA PRIVATE KEY"
 	case *ecdsa.PrivateKey:
 		return "EC PRIVATE KEY"
-	case ed25519.PrivateKey:
+	case ed25519.PrivateKey, *mldsa.PrivateKey:
 		return "PRIVATE KEY"
 	default:
 		return "UNKNOWN PRIVATE KEY"
 	}
 }
 
+// GenerateKey generates a new public and private key pair matching the requested KeyType.
+// Returns the public key (e.g. *ecdsa.PublicKey, ed25519.PublicKey, *mldsa.PublicKey)
+// and private key (e.g. *ecdsa.PrivateKey, ed25519.PrivateKey, *mldsa.PrivateKey).
 func GenerateKey(keyType KeyType) (pub any, priv any, err error) {
 	switch keyType {
 	case ED25519:
 		pub, priv, err = ed25519.GenerateKey(rand.Reader)
-	case RSA2048:
-		priv, err = rsa.GenerateKey(rand.Reader, 2048)
-	case RSA3072:
-		priv, err = rsa.GenerateKey(rand.Reader, 3072)
-	case RSA4096:
-		priv, err = rsa.GenerateKey(rand.Reader, 4096)
 	case ECDSAP224:
 		priv, err = ecdsa.GenerateKey(elliptic.P224(), rand.Reader)
 	case ECDSAP256:
@@ -71,8 +76,29 @@ func GenerateKey(keyType KeyType) (pub any, priv any, err error) {
 		priv, err = ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	case ECDSAP521:
 		priv, err = ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	case MLDSA44:
+		var privKey *mldsa.PrivateKey
+		privKey, err = mldsa.GenerateKey(mldsa.MLDSA44())
+		if err == nil {
+			priv = privKey
+			pub = privKey.PublicKey()
+		}
+	case MLDSA65:
+		var privKey *mldsa.PrivateKey
+		privKey, err = mldsa.GenerateKey(mldsa.MLDSA65())
+		if err == nil {
+			priv = privKey
+			pub = privKey.PublicKey()
+		}
+	case MLDSA87:
+		var privKey *mldsa.PrivateKey
+		privKey, err = mldsa.GenerateKey(mldsa.MLDSA87())
+		if err == nil {
+			priv = privKey
+			pub = privKey.PublicKey()
+		}
 	default:
-		log.Fatalf("Unrecognized key type: %s", keyType)
+		return nil, nil, errors.Errorf("unrecognized key type: %s", keyType)
 	}
 	if err != nil {
 		return nil, nil, errors.Wrapf(err, "cannot generate private key for %s", keyType)
@@ -83,6 +109,8 @@ func GenerateKey(keyType KeyType) (pub any, priv any, err error) {
 	return
 }
 
+// EncryptPrivateKey encrypts a PEM-encoded private key using PKCS#8 and AES-256-CBC with the supplied password.
+// Returns the encrypted PEM block.
 func EncryptPrivateKey(data, password []byte) ([]byte, error) {
 	key, err := pemutil.Parse(data)
 	if err != nil {
@@ -102,11 +130,15 @@ func EncryptPrivateKey(data, password []byte) ([]byte, error) {
 	}
 
 	return caPrivKeyPEMBuffer.Bytes(), nil
-
 }
 
+// DecryptPrivateKey decrypts an encrypted PKCS#8 PEM private key using the supplied password.
+// Returns the decrypted private key encoded in PKCS#8 PEM format.
 func DecryptPrivateKey(data, password []byte) ([]byte, error) {
 	pemBlock, _ := pem.Decode(data)
+	if pemBlock == nil {
+		return nil, errors.New("cannot decode PEM block")
+	}
 	if pemBlock.Type != "ENCRYPTED PRIVATE KEY" {
 		return nil, errors.Errorf("invalid PEM block type: %s", pemBlock.Type)
 	}
@@ -116,7 +148,7 @@ func DecryptPrivateKey(data, password []byte) ([]byte, error) {
 	}
 	privKeyPEMBuffer := new(bytes.Buffer)
 	if err := pem.Encode(privKeyPEMBuffer, &pem.Block{
-		Type:  "PRIVATE KEY", // PEMKeyType(caPrivKey),
+		Type:  "PRIVATE KEY",
 		Bytes: data,
 	}); err != nil {
 		return nil, errors.Wrapf(err, "cannot encode private key")

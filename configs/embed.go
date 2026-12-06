@@ -1,3 +1,4 @@
+// Package configs embeds configuration templates and assets.
 package configs
 
 import (
@@ -5,5 +6,7 @@ import (
 	_ "embed"
 )
 
+// ConfigFS embeds configuration files such as minivault.toml.
+//
 //go:embed minivault.toml
 var ConfigFS embed.FS

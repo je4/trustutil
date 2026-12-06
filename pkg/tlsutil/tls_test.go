@@ -3,6 +3,7 @@ package tlsutil
 import (
 	"bytes"
 	"crypto/tls"
+	"crypto/x509"
 	"github.com/je4/trustutil/v2/pkg/certutil"
 	"io"
 	"log"
@@ -30,23 +31,16 @@ func printConnState(state *tls.ConnectionState, title string) {
 }
 
 func TestHTTPMTLSConfig(t *testing.T) {
-	name := certutil.DefaultName
-	name.CommonName = "dummyServer"
 	defaultCA, defaultCAPrivKey, err := certutil.CertificateKeyFromPEM(certutil.DefaultCACrt, certutil.DefaultCAKey, nil)
 	if err != nil {
 		t.Fatalf("cannot decode ca: %v", err)
 	}
-	certPEM, certPrivKeyPEM, err := certutil.CreateCertificate(
-		false, true,
-		time.Hour*24*365*10,
+
+	serverReq := certutil.DefaultCertificateRequest("dummyServer")
+	certPEM, certPrivKeyPEM, err := certutil.CreateCertificateWithRequest(
 		defaultCA,
 		defaultCAPrivKey,
-		certutil.DefaultIPAddresses,
-		certutil.DefaultDNSNames,
-		nil,
-		nil,
-		name,
-		certutil.DefaultKeyType,
+		serverReq,
 	)
 	if err != nil {
 		t.Fatalf("cannot create server certificate: %v", err)
@@ -55,22 +49,27 @@ func TestHTTPMTLSConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cannot create server certificate: %v", err)
 	}
-	serverTLSConf, err := CreateServerTLSConfig(serverCert, true, []string{"grpc:dummy"}, [][]byte{certutil.DefaultCACrt})
+
+	serverCertPool := x509.NewCertPool()
+	if !serverCertPool.AppendCertsFromPEM(certutil.DefaultCACrt) {
+		t.Fatalf("cannot append ca cert")
+	}
+
+	serverTLSConf, err := CreateServerTLSConfig(serverCert, true, []string{"grpc:dummy"}, serverCertPool, tls.VersionTLS12, tls.VersionTLS13)
 	if err != nil {
 		t.Fatalf("cannot create server tls config: %v", err)
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
-		//printConnState(r.TLS, "Client")
 		printConnState(r.TLS, "Client")
 		w.Write([]byte("pong"))
 	})
 
 	serverCertChannel := make(chan *tls.Certificate)
 	defer close(serverCertChannel)
-	if err := UpgradeTLSConfigServerExchanger(serverTLSConf, serverCertChannel); err != nil {
-		t.Fatalf("cannot upgrade client tls config: %v", err)
+	if err := UpgradeTLSConfigServerExchanger(serverTLSConf, serverCertChannel, nil); err != nil {
+		t.Fatalf("cannot upgrade server tls config: %v", err)
 	}
 
 	srv := http.Server{
@@ -81,19 +80,14 @@ func TestHTTPMTLSConfig(t *testing.T) {
 	go srv.ListenAndServeTLS("", "")
 	defer srv.Close()
 
-	name = certutil.DefaultName
-	name.CommonName = "dummyClient"
-	clientCertPEM, clientCertPrivKeyPEM, err := certutil.CreateCertificate(
-		true, false,
-		time.Hour*24*365*10,
+	clientReq := certutil.DefaultCertificateRequest("dummyClient")
+	clientReq.IsServer = false
+	clientReq.IsClient = true
+	clientReq.URIs = []string{"grpc:dummy"}
+	clientCertPEM, clientCertPrivKeyPEM, err := certutil.CreateCertificateWithRequest(
 		defaultCA,
 		defaultCAPrivKey,
-		certutil.DefaultIPAddresses,
-		certutil.DefaultDNSNames,
-		nil,
-		[]string{"grpc:dummy"},
-		name,
-		certutil.DefaultKeyType,
+		clientReq,
 	)
 	if err != nil {
 		t.Fatalf("cannot create client certificate: %v", err)
@@ -102,13 +96,19 @@ func TestHTTPMTLSConfig(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cannot create client certificate: %v", err)
 	}
-	clientTLSConf, err := CreateClientMTLSConfig(clientCert, [][]byte{certutil.DefaultCACrt})
+
+	clientCertPool := x509.NewCertPool()
+	if !clientCertPool.AppendCertsFromPEM(certutil.DefaultCACrt) {
+		t.Fatalf("cannot append ca cert")
+	}
+
+	clientTLSConf, err := CreateClientMTLSConfig(clientCert, clientCertPool, tls.VersionTLS12, tls.VersionTLS13)
 	if err != nil {
 		t.Fatalf("cannot create client tls config: %v", err)
 	}
 	clientCertChannel := make(chan *tls.Certificate)
 	defer close(clientCertChannel)
-	if err := UpgradeTLSConfigClientExchanger(clientTLSConf, clientCertChannel); err != nil {
+	if err := UpgradeTLSConfigClientExchanger(clientTLSConf, clientCertChannel, nil); err != nil {
 		t.Fatalf("cannot upgrade client tls config: %v", err)
 	}
 	tr := http.Transport{
@@ -134,46 +134,35 @@ func TestHTTPMTLSConfig(t *testing.T) {
 	printConnState(resp.TLS, "Server")
 
 	// New certificate
-	name = certutil.DefaultName
-	name.CommonName = "dummyServer2"
-	certPEM, certPrivKeyPEM, err = certutil.CreateCertificate(
-		false, true,
-		time.Hour,
+	serverReq2 := certutil.DefaultCertificateRequest("dummyServer2")
+	serverReq2.Duration = time.Hour
+	certPEM, certPrivKeyPEM, err = certutil.CreateCertificateWithRequest(
 		defaultCA,
 		defaultCAPrivKey,
-		certutil.DefaultIPAddresses,
-		certutil.DefaultDNSNames,
-		nil,
-		nil,
-		name,
-		certutil.DefaultKeyType,
+		serverReq2,
 	)
 	if err != nil {
-		t.Fatalf("cannot create client certificate: %v", err)
+		t.Fatalf("cannot create server certificate: %v", err)
 	}
 	serverCert, err = tls.X509KeyPair(certPEM, certPrivKeyPEM)
 	if err != nil {
-		t.Fatalf("cannot create client certificate: %v", err)
+		t.Fatalf("cannot create server certificate: %v", err)
 	}
 	serverCertChannel <- &serverCert
 
-	name = certutil.DefaultName
-	name.CommonName = "dummyClient2"
+	clientReq2 := certutil.DefaultCertificateRequest("dummyClient2")
+	clientReq2.IsServer = false
+	clientReq2.IsClient = true
+	clientReq2.Duration = time.Hour
+	clientReq2.URIs = []string{"grpc:dummy"}
 
-	clientCertPEM, clientCertPrivKeyPEM, err = certutil.CreateCertificate(
-		true, false,
-		time.Hour,
+	clientCertPEM, clientCertPrivKeyPEM, err = certutil.CreateCertificateWithRequest(
 		defaultCA,
 		defaultCAPrivKey,
-		certutil.DefaultIPAddresses,
-		certutil.DefaultDNSNames,
-		nil,
-		[]string{"grpc:dummy"},
-		name,
-		certutil.DefaultKeyType,
+		clientReq2,
 	)
 	if err != nil {
-		t.Fatalf("cannot create client tls config: %v", err)
+		t.Fatalf("cannot create client certificate: %v", err)
 	}
 	clientCert, err = tls.X509KeyPair(clientCertPEM, clientCertPrivKeyPEM)
 	if err != nil {
@@ -196,5 +185,4 @@ func TestHTTPMTLSConfig(t *testing.T) {
 		t.Errorf("unexpected response: %s", result.String())
 	}
 	printConnState(resp.TLS, "Server")
-
 }
