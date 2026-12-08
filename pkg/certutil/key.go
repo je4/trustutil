@@ -8,8 +8,10 @@ import (
 	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
-	"emperror.dev/errors"
 	"encoding/pem"
+	"strings"
+
+	"emperror.dev/errors"
 	"go.step.sm/crypto/pemutil"
 )
 
@@ -34,6 +36,44 @@ const (
 	// MLDSA87 specifies a post-quantum ML-DSA-87 key pair (NIST FIPS 204, Security Category 5).
 	MLDSA87 KeyType = "mldsa87"
 )
+
+// AllKeyTypes contains all canonical KeyType constants.
+var AllKeyTypes = []KeyType{
+	ED25519,
+	ECDSAP224,
+	ECDSAP256,
+	ECDSAP384,
+	ECDSAP521,
+	MLDSA44,
+	MLDSA65,
+	MLDSA87,
+}
+
+// NormalizeKeyType normalizes any recognized key type string into its canonical KeyType constant.
+func NormalizeKeyType(keyType KeyType) (KeyType, error) {
+	replacer := strings.NewReplacer("-", "", "_", "", " ", "")
+	normalized := replacer.Replace(strings.ToLower(strings.TrimSpace(string(keyType))))
+	switch normalized {
+	case "ed25519":
+		return ED25519, nil
+	case "ecdsap224", "p224":
+		return ECDSAP224, nil
+	case "ecdsap256", "p256":
+		return ECDSAP256, nil
+	case "ecdsap384", "p384":
+		return ECDSAP384, nil
+	case "ecdsap521", "p521":
+		return ECDSAP521, nil
+	case "mldsa44":
+		return MLDSA44, nil
+	case "mldsa65":
+		return MLDSA65, nil
+	case "mldsa87":
+		return MLDSA87, nil
+	default:
+		return "", errors.Errorf("unrecognized key type: %s", keyType)
+	}
+}
 
 // publicKey extracts the public key from a supported private key instance (*ecdsa.PrivateKey, ed25519.PrivateKey, *mldsa.PrivateKey).
 func publicKey(priv any) any {
@@ -65,7 +105,11 @@ func PEMKeyType(priv any) string {
 // Returns the public key (e.g. *ecdsa.PublicKey, ed25519.PublicKey, *mldsa.PublicKey)
 // and private key (e.g. *ecdsa.PrivateKey, ed25519.PrivateKey, *mldsa.PrivateKey).
 func GenerateKey(keyType KeyType) (pub any, priv any, err error) {
-	switch keyType {
+	normKeyType, err := NormalizeKeyType(keyType)
+	if err != nil {
+		return nil, nil, err
+	}
+	switch normKeyType {
 	case ED25519:
 		pub, priv, err = ed25519.GenerateKey(rand.Reader)
 	case ECDSAP224:

@@ -11,19 +11,84 @@ import (
 	"time"
 )
 
-func TestGenerateKeyAllTypes(t *testing.T) {
-	keyTypes := []KeyType{
-		ED25519,
-		ECDSAP224,
-		ECDSAP256,
-		ECDSAP384,
-		ECDSAP521,
-		MLDSA44,
-		MLDSA65,
-		MLDSA87,
+func TestNormalizeKeyType(t *testing.T) {
+	tests := []struct {
+		input    KeyType
+		expected KeyType
+		wantErr  bool
+	}{
+		{ED25519, ED25519, false},
+		{"ed25519", ED25519, false},
+		{ECDSAP224, ECDSAP224, false},
+		{"ecdsa-p224", ECDSAP224, false},
+		{"ecdsaP224", ECDSAP224, false},
+		{"ecdsa_p224", ECDSAP224, false},
+		{"ecdsa p224", ECDSAP224, false},
+		{"p-224", ECDSAP224, false},
+		{"p224", ECDSAP224, false},
+		{ECDSAP256, ECDSAP256, false},
+		{"ecdsa-p256", ECDSAP256, false},
+		{"ecdsaP256", ECDSAP256, false},
+		{"ecdsa_p256", ECDSAP256, false},
+		{"ecdsa p256", ECDSAP256, false},
+		{"p-256", ECDSAP256, false},
+		{"p256", ECDSAP256, false},
+		{ECDSAP384, ECDSAP384, false},
+		{"ecdsa-p384", ECDSAP384, false},
+		{"ecdsaP384", ECDSAP384, false},
+		{"ecdsa_p384", ECDSAP384, false},
+		{"ecdsa p384", ECDSAP384, false},
+		{"p-384", ECDSAP384, false},
+		{"p384", ECDSAP384, false},
+		{ECDSAP521, ECDSAP521, false},
+		{"ecdsa-p521", ECDSAP521, false},
+		{"ecdsaP521", ECDSAP521, false},
+		{"ecdsa_p521", ECDSAP521, false},
+		{"ecdsa p521", ECDSAP521, false},
+		{"p-521", ECDSAP521, false},
+		{"p521", ECDSAP521, false},
+		{MLDSA44, MLDSA44, false},
+		{"ml-dsa-44", MLDSA44, false},
+		{"ml_dsa_44", MLDSA44, false},
+		{"ml dsa 44", MLDSA44, false},
+		{"mldsa-44", MLDSA44, false},
+		{"mldsa44", MLDSA44, false},
+		{MLDSA65, MLDSA65, false},
+		{"ml-dsa-65", MLDSA65, false},
+		{"ml_dsa_65", MLDSA65, false},
+		{"ml dsa 65", MLDSA65, false},
+		{"mldsa-65", MLDSA65, false},
+		{"mldsa65", MLDSA65, false},
+		{MLDSA87, MLDSA87, false},
+		{"ml-dsa-87", MLDSA87, false},
+		{"ml_dsa_87", MLDSA87, false},
+		{"ml dsa 87", MLDSA87, false},
+		{"mldsa-87", MLDSA87, false},
+		{"mldsa87", MLDSA87, false},
+		{"invalid", "", true},
 	}
 
-	for _, kt := range keyTypes {
+	for _, tt := range tests {
+		t.Run(string(tt.input), func(t *testing.T) {
+			res, err := NormalizeKeyType(tt.input)
+			if tt.wantErr {
+				if err == nil {
+					t.Fatalf("expected error for %s, got nil", tt.input)
+				}
+			} else {
+				if err != nil {
+					t.Fatalf("unexpected error for %s: %v", tt.input, err)
+				}
+				if res != tt.expected {
+					t.Fatalf("expected %s, got %s", tt.expected, res)
+				}
+			}
+		})
+	}
+}
+
+func TestGenerateKeyAllTypes(t *testing.T) {
+	for _, kt := range AllKeyTypes {
 		t.Run(string(kt), func(t *testing.T) {
 			pub, priv, err := GenerateKey(kt)
 			if err != nil {
