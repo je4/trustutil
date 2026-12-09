@@ -1,4 +1,3 @@
-// Package config provides configuration models and decoders for certificates and TLS settings.
 package config
 
 import (
@@ -16,11 +15,13 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Certificate wraps an *x509.Certificate and its corresponding private key.
-// It supports deserialization from raw PEM strings, environment variables (%%VAR%%), or file paths in configuration files.
+// Certificate wraps an [*x509.Certificate] and its corresponding private key.
+// It provides multi-format deserialization from raw PEM strings, environment variables (%%VAR%%),
+// or file paths (via [types.FullPath]), adhering to the go.ub.unibas.ch/config types ecosystem.
 type Certificate struct {
 	*x509.Certificate
-	// Key contains the parsed private key (ECDSA, Ed25519, or ML-DSA) if present in the PEM block.
+	// Key contains the parsed private key (such as *ecdsa.PrivateKey, ed25519.PrivateKey,
+	// *mldsa.PrivateKey, or other crypto.PrivateKey types) if present in the decoded PEM data.
 	Key any
 }
 

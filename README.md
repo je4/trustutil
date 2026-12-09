@@ -34,6 +34,7 @@ graph TD
 - **Robust API Design:** Struct parameter patterns (`CARequest`, `CertificateRequest`) with explicit `Validate()` checks prevent misconfiguration.
 - **Thread-Safe & Lock-Free:** Thread-safe default factories (`DefaultSubject()`, `DefaultCertificateRequest()`) and RFC 5280-compliant 128-bit random serial numbers without global mutex contention.
 - **Zero-Downtime Certificate Rotation:** `CertExchanger` enables asynchronous hot-reloading of server and client TLS certificates without restarting processes.
+- **Unified Configuration Decoders:** `pkg/config` provides multi-format deserialization (YAML, TOML, JSON, Text) with environment variable expansion and automatic private key parsing, compatible with `go.ub.unibas.ch/config`.
 - **gRPC Security & Authorization:** Plug-and-play gRPC server and interceptor with mTLS client verification and URI SAN method authorization.
 
 ---
@@ -46,6 +47,7 @@ graph TD
 | [Certificate Utilities (`pkg/certutil`)](docs/certutil.md) | Key generation (including ML-DSA), CA creation, certificate issuance, generics, and encryption |
 | [TLS & mTLS Utilities (`pkg/tlsutil`)](docs/tlsutil.md) | mTLS configuration, dynamic `CertExchanger` hot-reloading, and URI SAN peer verification |
 | [gRPC Helpers (`pkg/grpchelper`)](docs/grpchelper.md) | gRPC server setup, unary interceptors, domain routing, and authorization flow |
+| [Configuration (`pkg/config`)](docs/config.md) | Multi-format certificate unmarshaling (YAML/TOML/JSON), environment expansion, and path resolution |
 
 ---
 
