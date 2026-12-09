@@ -5,12 +5,13 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"emperror.dev/errors"
 	"encoding/pem"
 	"math/big"
 	"net"
 	"net/url"
 	"time"
+
+	"emperror.dev/errors"
 )
 
 // generateSerialNumber creates a cryptographically secure random 128-bit serial number for X.509 certificates.
@@ -21,14 +22,6 @@ func generateSerialNumber() (*big.Int, error) {
 		return nil, errors.Wrap(err, "cannot generate random serial number")
 	}
 	return serialNumber, nil
-}
-
-func getSerial() *big.Int {
-	serial, err := generateSerialNumber()
-	if err != nil {
-		return big.NewInt(time.Now().UnixNano())
-	}
-	return serial
 }
 
 // CertificateRequest defines the parameters for issuing an X.509 client, server, or dual-purpose certificate.

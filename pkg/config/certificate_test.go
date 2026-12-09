@@ -3,11 +3,12 @@ package config
 import (
 	"crypto/ecdsa"
 	"fmt"
-	"github.com/BurntSushi/toml"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/BurntSushi/toml"
 )
 
 var certs = []string{
@@ -129,7 +130,7 @@ certificates = [`
 		t.Error("toml decode failed", err)
 	}
 	checkCerts(t, conf.Certificates)
-	for i, _ := range certs {
+	for i := range certs {
 		if err := os.Unsetenv(fmt.Sprintf("ENV_CERT%d", i)); err != nil {
 			t.Error("unsetenv failed", err)
 		}
@@ -157,7 +158,7 @@ certificates = [`
 		t.Error("toml decode failed", err)
 	}
 	checkCerts(t, conf.Certificates)
-	for i, _ := range certs {
+	for i := range certs {
 		certFile := fmt.Sprintf("%s/test_cert_%d.pem", tempdir, i)
 		if err := os.Remove(certFile); err != nil {
 			t.Error(certFile, "remove failed", err)

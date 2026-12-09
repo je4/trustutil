@@ -2,6 +2,11 @@ package grpchelper
 
 import (
 	"context"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
 	"github.com/je4/utils/v2/pkg/zLogger"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -9,10 +14,6 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/peer"
 	"google.golang.org/grpc/status"
-	"regexp"
-	"slices"
-	"strings"
-	"time"
 )
 
 // NewInterceptor creates a unary gRPC server interceptor that authorizes client requests

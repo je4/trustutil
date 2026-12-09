@@ -5,7 +5,9 @@ import (
 	"crypto/ed25519"
 	"crypto/mldsa"
 	"crypto/x509"
+	"encoding/pem"
 	"net"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -342,5 +344,63 @@ func TestMLDSAKeyParsingAndCert(t *testing.T) {
 				t.Fatalf("cert verification failed for ML-DSA CA signed cert: %v", err)
 			}
 		})
+	}
+}
+
+func TestExportedHelpers(t *testing.T) {
+	// Test CreateCA wrapper
+	subject := DefaultSubject("Legacy CA")
+	caPEM, keyPEM, err := CreateCA(time.Hour*24, &subject, DefaultKeyType)
+	if err != nil {
+		t.Fatalf("CreateCA failed: %v", err)
+	}
+	if len(caPEM) == 0 || len(keyPEM) == 0 {
+		t.Fatal("empty PEM returned from CreateCA")
+	}
+
+	// Test PEMKeyType
+	pub, priv, err := GenerateKey(ECDSAP256)
+	if err != nil {
+		t.Fatalf("GenerateKey failed: %v", err)
+	}
+	kt := PEMKeyType(priv)
+	if kt != "EC PRIVATE KEY" {
+		t.Fatalf("expected EC PRIVATE KEY, got %s", kt)
+	}
+	_ = priv
+	pubDER, err := x509.MarshalPKIXPublicKey(pub)
+	if err != nil {
+		t.Fatalf("MarshalPKIXPublicKey failed: %v", err)
+	}
+	pubPEM := pem.EncodeToMemory(&pem.Block{
+		Type:  "PUBLIC KEY",
+		Bytes: pubDER,
+	})
+	parsedPub, err := ParsePublicKey[*ecdsa.PublicKey](pubPEM)
+	if err != nil {
+		t.Fatalf("ParsePublicKey failed: %v", err)
+	}
+	if parsedPub == nil {
+		t.Fatal("parsedPub is nil")
+	}
+
+	// Test AddDefaultDNSNames
+	origDNS := slices.Clone(DefaultDNSNames)
+	defer func() {
+		DefaultDNSNames = origDNS
+	}()
+	AddDefaultDNSNames("custom.domain")
+	if !slices.Contains(DefaultDNSNames, "custom.domain") {
+		t.Fatalf("expected DefaultDNSNames to contain custom.domain, got %v", DefaultDNSNames)
+	}
+
+	// Test OverrideDefaultURIs
+	origURIs := slices.Clone(DefaultURIs)
+	defer func() {
+		DefaultURIs = origURIs
+	}()
+	OverrideDefaultURIs("https://custom")
+	if len(DefaultURIs) != 1 || DefaultURIs[0] != "https://custom" {
+		t.Fatalf("expected custom URIs, got %v", DefaultURIs)
 	}
 }

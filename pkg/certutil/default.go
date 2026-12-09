@@ -19,7 +19,7 @@ var DefaultCACrt []byte
 var DefaultCAKey []byte
 
 // DefaultKeyType specifies the default cryptographic key type (ECDSAP384) used for certificate generation.
-var DefaultKeyType KeyType = ECDSAP384
+var DefaultKeyType = ECDSAP384
 
 // DefaultName provides default PKIX name attributes for organization, country, locality, etc.
 // Note: To avoid shared state mutations across goroutines, prefer using DefaultSubject().

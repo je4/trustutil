@@ -3,12 +3,13 @@ package config
 
 import (
 	"crypto/x509"
-	"emperror.dev/errors"
 	"encoding/pem"
-	"github.com/je4/utils/v2/pkg/config"
-	"gopkg.in/yaml.v3"
 	"os"
 	"strings"
+
+	"emperror.dev/errors"
+	"go.ub.unibas.ch/config/pkg/types"
+	"gopkg.in/yaml.v3"
 )
 
 // Certificate wraps an *x509.Certificate and its corresponding private key.
@@ -22,7 +23,7 @@ type Certificate struct {
 // UnmarshalText decodes a Certificate from text input.
 // The text can be an environment variable reference, a direct PEM string, or a file path containing PEM data.
 func (cp *Certificate) UnmarshalText(text []byte) error {
-	var pe config.EnvString
+	var pe types.EnvString
 	if err := pe.UnmarshalText(text); err != nil {
 		return errors.Wrap(err, "cannot unmarshal certificate string")
 	}
@@ -34,16 +35,15 @@ func (cp *Certificate) UnmarshalText(text []byte) error {
 				return errors.Errorf("'%s' not a certificate", pemString)
 			}
 			return errors.Wrapf(err, "cannot stat file %s", pemString)
-		} else {
-			if fi.IsDir() {
-				return errors.Errorf("file %s is a directory", pemString)
-			}
-			data, err := os.ReadFile(pemString)
-			if err != nil {
-				return errors.Wrapf(err, "cannot read file %s", pemString)
-			}
-			pemString = string(data)
 		}
+		if fi.IsDir() {
+			return errors.Errorf("file %s is a directory", pemString)
+		}
+		data, err := os.ReadFile(pemString)
+		if err != nil {
+			return errors.Wrapf(err, "cannot read file %s", pemString)
+		}
+		pemString = string(data)
 	}
 	newCert := Certificate{}
 	for block, rest := pem.Decode([]byte(pemString)); block != nil; block, rest = pem.Decode(rest) {
@@ -82,7 +82,9 @@ func (cp *Certificate) MarshalText() ([]byte, error) {
 // UnmarshalYAML implements custom YAML unmarshaling for Certificate.
 func (cp *Certificate) UnmarshalYAML(value *yaml.Node) error {
 	var text string
-	value.Decode(&text)
+	if err := value.Decode(&text); err != nil {
+		return errors.Wrap(err, "cannot decode yaml node")
+	}
 	return cp.UnmarshalText([]byte(text))
 }
 

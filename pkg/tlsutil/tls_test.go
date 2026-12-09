@@ -4,12 +4,13 @@ import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
-	"github.com/je4/trustutil/v3/pkg/certutil"
 	"io"
 	"log"
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/je4/trustutil/v3/pkg/certutil"
 )
 
 func printConnState(state *tls.ConnectionState, title string) {
@@ -63,7 +64,7 @@ func TestHTTPMTLSConfig(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {
 		printConnState(r.TLS, "Client")
-		w.Write([]byte("pong"))
+		_, _ = w.Write([]byte("pong"))
 	})
 
 	serverCertChannel := make(chan *tls.Certificate)
@@ -77,8 +78,12 @@ func TestHTTPMTLSConfig(t *testing.T) {
 		Handler:   mux,
 		TLSConfig: serverTLSConf,
 	}
-	go srv.ListenAndServeTLS("", "")
-	defer srv.Close()
+	go func() {
+		_ = srv.ListenAndServeTLS("", "")
+	}()
+	defer func() {
+		_ = srv.Close()
+	}()
 
 	clientReq := certutil.DefaultCertificateRequest("dummyClient")
 	clientReq.IsServer = false
@@ -125,9 +130,13 @@ func TestHTTPMTLSConfig(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("unexpected status code: %d", resp.StatusCode)
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_ = resp.Body.Close()
+	}()
 	result := bytes.NewBuffer(nil)
-	io.Copy(result, resp.Body)
+	if _, err := io.Copy(result, resp.Body); err != nil {
+		t.Fatalf("cannot read response body: %v", err)
+	}
 	if result.String() != "pong" {
 		t.Errorf("unexpected response: %s", result.String())
 	}
@@ -178,9 +187,13 @@ func TestHTTPMTLSConfig(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Errorf("unexpected status code: %d", resp.StatusCode)
 	}
-	defer resp.Body.Close()
+	defer func() {
+		_ = resp.Body.Close()
+	}()
 	result = bytes.NewBuffer(nil)
-	io.Copy(result, resp.Body)
+	if _, err := io.Copy(result, resp.Body); err != nil {
+		t.Fatalf("cannot read response body: %v", err)
+	}
 	if result.String() != "pong" {
 		t.Errorf("unexpected response: %s", result.String())
 	}

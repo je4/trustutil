@@ -7,9 +7,10 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"emperror.dev/errors"
 	"encoding/pem"
 	"time"
+
+	"emperror.dev/errors"
 )
 
 // CARequest defines the configuration parameters for generating a self-signed

@@ -25,3 +25,4 @@ configs/*.key
 certificates/*
 
 .idea/
+/qodana.yaml

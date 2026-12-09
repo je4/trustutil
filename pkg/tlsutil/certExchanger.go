@@ -4,10 +4,11 @@ package tlsutil
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"sync"
+
 	"emperror.dev/errors"
 	"github.com/je4/utils/v2/pkg/zLogger"
 	"github.com/smallstep/certinfo"
-	"sync"
 )
 
 // UpgradeTLSConfigServerExchanger sets up dynamic certificate hot-reloading on a server tls.Config.
@@ -33,42 +34,42 @@ func UpgradeTLSConfigClientExchanger(tlsConfig *tls.Config, certChannel chan *tl
 }
 
 // NewCertExchanger creates and starts a thread-safe certificate exchanger listening on certChannel.
-func NewCertExchanger(cert *tls.Certificate, certChannel chan *tls.Certificate, logger zLogger.ZLogger) *certExchanger {
-	xChanger := &certExchanger{cert: cert, logger: logger}
+func NewCertExchanger(cert *tls.Certificate, certChannel chan *tls.Certificate, logger zLogger.ZLogger) *CertExchanger {
+	xChanger := &CertExchanger{cert: cert, logger: logger}
 	go func() {
 		xChanger.exchange(certChannel)
 	}()
 	return xChanger
 }
 
-// certExchanger holds the currently active certificate and updates it whenever a new certificate arrives on the channel.
-type certExchanger struct {
+// CertExchanger holds the currently active certificate and updates it whenever a new certificate arrives on the channel.
+type CertExchanger struct {
 	m      sync.RWMutex
 	cert   *tls.Certificate
 	logger zLogger.ZLogger
 }
 
-func (c *certExchanger) getCertificate() *tls.Certificate {
+func (c *CertExchanger) getCertificate() *tls.Certificate {
 	c.m.RLock()
 	defer c.m.RUnlock()
 	return c.cert
 }
 
 // GetCertificateFunc returns a callback suitable for tls.Config.GetCertificate.
-func (c *certExchanger) GetCertificateFunc() func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+func (c *CertExchanger) GetCertificateFunc() func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	return func(clientHello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		return c.getCertificate(), nil
 	}
 }
 
 // GetClientCertificateFunc returns a callback suitable for tls.Config.GetClientCertificate.
-func (c *certExchanger) GetClientCertificateFunc() func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+func (c *CertExchanger) GetClientCertificateFunc() func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
 	return func(requestInfo *tls.CertificateRequestInfo) (*tls.Certificate, error) {
 		return c.getCertificate(), nil
 	}
 }
 
-func (c *certExchanger) exchange(certChannel chan *tls.Certificate) {
+func (c *CertExchanger) exchange(certChannel chan *tls.Certificate) {
 	for cert := range certChannel {
 		c.m.Lock()
 		c.cert = cert

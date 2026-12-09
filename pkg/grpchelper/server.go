@@ -5,12 +5,13 @@ package grpchelper
 import (
 	"context"
 	"crypto/tls"
+	"net"
+
 	"emperror.dev/errors"
 	"github.com/je4/trustutil/v3/pkg/tlsutil"
 	"github.com/je4/utils/v2/pkg/zLogger"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
-	"net"
 )
 
 // NewServer initializes a new secure gRPC Server listening on addr with the provided tlsConfig,

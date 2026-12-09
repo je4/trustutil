@@ -3,10 +3,11 @@ package tlsutil
 import (
 	"crypto/tls"
 	"crypto/x509"
-	"emperror.dev/errors"
-	"github.com/je4/trustutil/v3/pkg/certutil"
 	"slices"
 	"time"
+
+	"emperror.dev/errors"
+	"github.com/je4/trustutil/v3/pkg/certutil"
 )
 
 // CreateServerTLSConfig builds a *tls.Config for server endpoints.
@@ -33,7 +34,7 @@ func CreateServerTLSConfig(cert tls.Certificate, mutual bool, uris []string, caC
 					return errors.New("no verified chain 0")
 				}
 				c := verifiedChains[0][0]
-				clientURIs := []string{}
+				var clientURIs []string
 				for _, u := range c.URIs {
 					clientURIs = append(clientURIs, u.String())
 				}

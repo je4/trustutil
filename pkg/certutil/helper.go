@@ -6,9 +6,10 @@ import (
 	"crypto/mldsa"
 	crand "crypto/rand"
 	"crypto/x509"
-	"emperror.dev/errors"
 	"encoding/pem"
 	"math/big"
+
+	"emperror.dev/errors"
 )
 
 // PrivateKeyConstraint is a type constraint matching supported private key pointer types

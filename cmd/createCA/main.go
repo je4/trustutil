@@ -2,10 +2,11 @@ package main
 
 import (
 	"fmt"
-	"github.com/je4/trustutil/v3/pkg/certutil"
 	"log"
 	"os"
 	"time"
+
+	"github.com/je4/trustutil/v3/pkg/certutil"
 )
 
 func main() {
@@ -26,8 +27,12 @@ func main() {
 	if err != nil {
 		log.Panicf("cannot encrypt private key: %v", err)
 	}
-	os.WriteFile("ca.crt", ca, 0644)
-	os.WriteFile("ca.key", encCAPrivKey, 0644)
+	if err := os.WriteFile("ca.crt", ca, 0644); err != nil {
+		log.Panicf("cannot write ca.crt: %v", err)
+	}
+	if err := os.WriteFile("ca.key", encCAPrivKey, 0644); err != nil {
+		log.Panicf("cannot write ca.key: %v", err)
+	}
 	for i := range 3 {
 		ca, key, err := certutil.CreateCAWithRequest(certutil.CARequest{
 			Subject:  certutil.DefaultSubject(fmt.Sprintf("Dummy CA #%d", i)),
