@@ -2,6 +2,7 @@ package config
 
 import (
 	"crypto/ecdsa"
+	"encoding/json/v2"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/BurntSushi/toml"
+	"gopkg.in/yaml.v3"
 )
 
 var certs = []string{
@@ -163,5 +165,113 @@ certificates = [`
 		if err := os.Remove(certFile); err != nil {
 			t.Error(certFile, "remove failed", err)
 		}
+	}
+}
+
+func TestCertificateYAML(t *testing.T) {
+	type Config struct {
+		Cert Certificate `yaml:"cert"`
+	}
+	yamlData := fmt.Sprintf("cert: |\n  %s", strings.ReplaceAll(certs[0], "\n", "\n  "))
+	var conf Config
+	if err := yaml.Unmarshal([]byte(yamlData), &conf); err != nil {
+		t.Fatalf("yaml unmarshal failed: %v", err)
+	}
+	if conf.Cert.Certificate == nil {
+		t.Fatal("expected parsed certificate, got nil")
+	}
+	if conf.Cert.Subject.CommonName != "Dummy CA #0" {
+		t.Errorf("expected CommonName Dummy CA #0, got %s", conf.Cert.Subject.CommonName)
+	}
+
+	marshaled, err := yaml.Marshal(&conf)
+	if err != nil {
+		t.Fatalf("yaml marshal failed: %v", err)
+	}
+	if !strings.Contains(string(marshaled), "CN=Dummy CA #0") {
+		t.Errorf("expected marshaled YAML to contain subject CN, got: %s", string(marshaled))
+	}
+}
+
+func TestCertificateJSON(t *testing.T) {
+	type Config struct {
+		Cert Certificate `json:"cert"`
+	}
+	jsonCert, err := json.Marshal(certs[0])
+	if err != nil {
+		t.Fatalf("json marshal string failed: %v", err)
+	}
+	jsonData := fmt.Sprintf(`{"cert":%s}`, string(jsonCert))
+	var conf Config
+	if err := json.Unmarshal([]byte(jsonData), &conf); err != nil {
+		t.Fatalf("json unmarshal failed: %v", err)
+	}
+	if conf.Cert.Certificate == nil {
+		t.Fatal("expected parsed certificate, got nil")
+	}
+	if conf.Cert.Subject.CommonName != "Dummy CA #0" {
+		t.Errorf("expected CommonName Dummy CA #0, got %s", conf.Cert.Subject.CommonName)
+	}
+
+	marshaled, err := json.Marshal(&conf)
+	if err != nil {
+		t.Fatalf("json marshal failed: %v", err)
+	}
+	if !strings.Contains(string(marshaled), "Dummy CA #0") {
+		t.Errorf("expected marshaled JSON to contain subject CN, got: %s", string(marshaled))
+	}
+}
+
+func TestCertificateTextAndStringer(t *testing.T) {
+	var cert Certificate
+	if err := cert.UnmarshalText([]byte(certs[0])); err != nil {
+		t.Fatalf("UnmarshalText failed: %v", err)
+	}
+	if cert.Certificate == nil {
+		t.Fatal("expected non-nil certificate")
+	}
+	str := cert.String()
+	if !strings.Contains(str, "Dummy CA #0") {
+		t.Errorf("expected String() to contain Dummy CA #0, got %s", str)
+	}
+	textBytes, err := cert.MarshalText()
+	if err != nil {
+		t.Fatalf("MarshalText failed: %v", err)
+	}
+	if string(textBytes) != str {
+		t.Errorf("expected MarshalText() == String(), got %q vs %q", string(textBytes), str)
+	}
+}
+
+func TestCertificateNilHandling(t *testing.T) {
+	var cert Certificate
+	if cert.String() != "" {
+		t.Errorf("expected empty string for nil cert, got %q", cert.String())
+	}
+	textBytes, err := cert.MarshalText()
+	if err != nil || len(textBytes) != 0 {
+		t.Errorf("unexpected MarshalText result: %q, %v", string(textBytes), err)
+	}
+	yamlVal, err := cert.MarshalYAML()
+	if err != nil || yamlVal != "" {
+		t.Errorf("unexpected MarshalYAML result: %v, %v", yamlVal, err)
+	}
+	tomlBytes, err := cert.MarshalTOML()
+	if err != nil || string(tomlBytes) != `""` {
+		t.Errorf("unexpected MarshalTOML result: %q, %v", string(tomlBytes), err)
+	}
+	jsonBytes, err := cert.MarshalJSON()
+	if err != nil || string(jsonBytes) != `""` {
+		t.Errorf("unexpected MarshalJSON result: %q, %v", string(jsonBytes), err)
+	}
+}
+
+func TestCertificateErrors(t *testing.T) {
+	var cert Certificate
+	if err := cert.UnmarshalText([]byte("not a valid certificate or path")); err == nil {
+		t.Error("expected error unmarshaling invalid text, got nil")
+	}
+	if err := cert.UnmarshalTOML(12345); err == nil {
+		t.Error("expected error unmarshaling non-string TOML, got nil")
 	}
 }

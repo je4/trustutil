@@ -3,25 +3,45 @@ package config
 
 import (
 	"crypto/x509"
+	"encoding"
+	"encoding/json/v2"
 	"encoding/pem"
+	"fmt"
 	"os"
 	"strings"
 
 	"emperror.dev/errors"
+	"github.com/BurntSushi/toml"
 	"go.ub.unibas.ch/config/pkg/types"
 	"gopkg.in/yaml.v3"
 )
 
 // Certificate wraps an *x509.Certificate and its corresponding private key.
-// It supports deserialization from raw PEM strings or file paths in YAML/text configuration files.
+// It supports deserialization from raw PEM strings, environment variables (%%VAR%%), or file paths in configuration files.
 type Certificate struct {
 	*x509.Certificate
 	// Key contains the parsed private key (ECDSA, Ed25519, or ML-DSA) if present in the PEM block.
 	Key any
 }
 
+// String returns the subject string representation of the certificate.
+func (cp Certificate) String() string {
+	if cp.Certificate == nil {
+		return ""
+	}
+	return cp.Certificate.Subject.String()
+}
+
+// MarshalText implements the encoding.TextMarshaler interface.
+func (cp Certificate) MarshalText() ([]byte, error) {
+	if cp.Certificate == nil {
+		return []byte(""), nil
+	}
+	return []byte(cp.Certificate.Subject.String()), nil
+}
+
 // UnmarshalText decodes a Certificate from text input.
-// The text can be an environment variable reference, a direct PEM string, or a file path containing PEM data.
+// The text can be an environment variable reference (%%VAR%%), a direct PEM string, or a file path containing PEM data.
 func (cp *Certificate) UnmarshalText(text []byte) error {
 	var pe types.EnvString
 	if err := pe.UnmarshalText(text); err != nil {
@@ -29,7 +49,11 @@ func (cp *Certificate) UnmarshalText(text []byte) error {
 	}
 	pemString := strings.TrimSpace(string(pe))
 	if !strings.HasPrefix(pemString, "-----BEGIN CERTIFICATE-----") {
-		fi, err := os.Stat(pemString)
+		resolved, err := types.FullPath(pemString)
+		if err != nil {
+			return errors.Wrapf(err, "cannot resolve full path for %q", pemString)
+		}
+		fi, err := os.Stat(resolved)
 		if err != nil {
 			if os.IsNotExist(err) {
 				return errors.Errorf("'%s' not a certificate", pemString)
@@ -39,7 +63,7 @@ func (cp *Certificate) UnmarshalText(text []byte) error {
 		if fi.IsDir() {
 			return errors.Errorf("file %s is a directory", pemString)
 		}
-		data, err := os.ReadFile(pemString)
+		data, err := os.ReadFile(resolved)
 		if err != nil {
 			return errors.Wrapf(err, "cannot read file %s", pemString)
 		}
@@ -54,7 +78,7 @@ func (cp *Certificate) UnmarshalText(text []byte) error {
 				return errors.Wrap(err, "cannot parse certificate")
 			}
 			newCert.Certificate = cert
-		case "PRIVATE KEY":
+		case "PRIVATE KEY", "EC PRIVATE KEY":
 			var key any
 			var err error
 			key, err = x509.ParseECPrivateKey(block.Bytes)
@@ -74,12 +98,15 @@ func (cp *Certificate) UnmarshalText(text []byte) error {
 	return errors.New("no certificate found")
 }
 
-// MarshalText returns the subject string representation of the certificate.
-func (cp *Certificate) MarshalText() ([]byte, error) {
-	return []byte(cp.Certificate.Subject.String()), nil
+// MarshalYAML implements the yaml.Marshaler interface.
+func (cp Certificate) MarshalYAML() (any, error) {
+	if cp.Certificate == nil {
+		return "", nil
+	}
+	return cp.Certificate.Subject.String(), nil
 }
 
-// UnmarshalYAML implements custom YAML unmarshaling for Certificate.
+// UnmarshalYAML implements the yaml.Unmarshaler interface.
 func (cp *Certificate) UnmarshalYAML(value *yaml.Node) error {
 	var text string
 	if err := value.Decode(&text); err != nil {
@@ -88,7 +115,53 @@ func (cp *Certificate) UnmarshalYAML(value *yaml.Node) error {
 	return cp.UnmarshalText([]byte(text))
 }
 
-// MarshalYAML implements custom YAML marshaling for Certificate.
-func (cp *Certificate) MarshalYAML() (interface{}, error) {
-	return cp.Certificate.Subject.String(), nil
+// MarshalTOML implements the toml.Marshaler interface.
+func (cp Certificate) MarshalTOML() ([]byte, error) {
+	if cp.Certificate == nil {
+		return []byte(`""`), nil
+	}
+	return []byte(fmt.Sprintf("%q", cp.Certificate.Subject.String())), nil
 }
+
+// UnmarshalTOML implements the toml.Unmarshaler interface.
+func (cp *Certificate) UnmarshalTOML(a any) error {
+	if text, ok := a.(string); ok {
+		return cp.UnmarshalText([]byte(text))
+	}
+	return errors.Errorf("expected string for Certificate, got %T", a)
+}
+
+// MarshalJSON implements the json.Marshaler interface.
+func (cp Certificate) MarshalJSON() ([]byte, error) {
+	if cp.Certificate == nil {
+		return json.Marshal("")
+	}
+	return json.Marshal(cp.Certificate.Subject.String())
+}
+
+// UnmarshalJSON implements the json.Unmarshaler interface.
+func (cp *Certificate) UnmarshalJSON(data []byte) error {
+	var text string
+	if err := json.Unmarshal(data, &text); err != nil {
+		return errors.Wrap(err, "cannot unmarshal Certificate from JSON")
+	}
+	return cp.UnmarshalText([]byte(text))
+}
+
+// Compile-time interface compliance checks.
+var (
+	_ fmt.Stringer             = (*Certificate)(nil)
+	_ fmt.Stringer             = Certificate{}
+	_ encoding.TextMarshaler   = (*Certificate)(nil)
+	_ encoding.TextMarshaler   = Certificate{}
+	_ encoding.TextUnmarshaler = (*Certificate)(nil)
+	_ yaml.Marshaler           = (*Certificate)(nil)
+	_ yaml.Marshaler           = Certificate{}
+	_ yaml.Unmarshaler         = (*Certificate)(nil)
+	_ toml.Marshaler           = (*Certificate)(nil)
+	_ toml.Marshaler           = Certificate{}
+	_ toml.Unmarshaler         = (*Certificate)(nil)
+	_ json.Marshaler           = (*Certificate)(nil)
+	_ json.Marshaler           = Certificate{}
+	_ json.Unmarshaler         = (*Certificate)(nil)
+)
